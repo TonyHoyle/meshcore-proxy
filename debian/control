@@ -14,10 +14,11 @@ Package: meshcore-proxy
 Architecture: any
 Depends: ${misc:Depends}, ${python3:Depends}, ${shlibs:Depends}, adduser
 Recommends: bluez
-Description: share a MeshCore companion radio over TCP
+Description: share a MeshCore companion radio over TCP or WebSocket
  Connects to a MeshCore companion radio over USB serial or Bluetooth LE and
  presents it to any number of TCP clients, using the same framing and port
- as MeshCore's WiFi companion firmware.
+ as MeshCore's WiFi companion firmware. It can also accept WebSocket
+ clients, so web pages can use the radio.
  .
  The meshcore Python library and its dependencies are bundled in
  /usr/lib/meshcore-proxy, as most are not packaged for Debian.

@@ -1,7 +1,11 @@
 import asyncio
 import unittest
 
-from meshcore_proxy.proxy import Proxy
+from websockets.asyncio.client import connect as connect_websocket
+from websockets.asyncio.server import serve as serve_websocket
+from websockets.exceptions import ConnectionClosed
+
+from meshcore_proxy.proxy import WEBSOCKET_MESSAGE_LIMIT, Proxy
 
 
 class FakeConnection:
@@ -12,6 +16,7 @@ class FakeConnection:
         self.sent: list[bytes] = []
         self.reader = None
         self.disconnect_callback = None
+        self.available = True
 
     def set_reader(self, reader):
         self.reader = reader
@@ -20,7 +25,7 @@ class FakeConnection:
         self.disconnect_callback = callback
 
     async def connect(self):
-        return "fake"
+        return "fake" if self.available else None
 
     async def disconnect(self):
         pass
@@ -54,12 +59,17 @@ class ProxyTest(unittest.IsolatedAsyncioTestCase):
         self.proxy = Proxy(self.radio)
         self.server = await asyncio.start_server(self.proxy.handle_client, "127.0.0.1", 0)
         self.port = self.server.sockets[0].getsockname()[1]
+        self.websocket_server = await serve_websocket(
+            self.proxy.handle_websocket, "127.0.0.1", 0, max_size=WEBSOCKET_MESSAGE_LIMIT
+        )
+        self.websocket_port = self.websocket_server.sockets[0].getsockname()[1]
         self.device_task = asyncio.create_task(self.proxy.run_device())
         await asyncio.sleep(0)
 
     async def asyncTearDown(self):
         self.device_task.cancel()
         self.server.close()
+        self.websocket_server.close()
 
     async def connect_client(self):
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
@@ -70,6 +80,16 @@ class ProxyTest(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     async def close_writer(writer):
         writer.close()
+
+    async def connect_websocket(self):
+        websocket = await connect_websocket(f"ws://127.0.0.1:{self.websocket_port}")
+        self.addAsyncCleanup(websocket.close)
+        await asyncio.sleep(0.05)
+        return websocket
+
+    @staticmethod
+    async def receive(websocket) -> bytes:
+        return await asyncio.wait_for(websocket.recv(), 2)
 
     async def test_response_goes_only_to_requester_and_pushes_go_to_all(self):
         self.radio.replies[0x05] = [[b"\x09\x01\x02\x03\x04"]]
@@ -107,6 +127,35 @@ class ProxyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await read_frame(b_reader), b"\x09time")
         self.assertEqual(self.commands_sent(), [0x04, 0x05])
 
+    async def test_sync_since_stream_goes_whole_to_requester(self):
+        self.radio.replies[0x05] = [[b"\x09time"]]
+        a_reader, a_writer = await self.connect_client()
+        b_reader, b_writer = await self.connect_client()
+
+        a_writer.write(frame(b"\x3e\x00\x00\x00\x00"))
+        await asyncio.sleep(0.05)
+        b_writer.write(frame(b"\x05"))
+        for reply in (b"\x10one", b"\x11two"):
+            self.radio.receive(reply)
+        await asyncio.sleep(0.05)
+        self.assertEqual(self.commands_sent(), [0x3E])
+
+        self.radio.receive(b"\x3d")
+
+        received = [await read_frame(a_reader) for _ in range(3)]
+        self.assertEqual(received, [b"\x10one", b"\x11two", b"\x3d"])
+        self.assertEqual(await read_frame(b_reader), b"\x09time")
+
+    async def test_channel_data_sharing_sync_since_code_takes_one_response(self):
+        self.radio.replies[0x3E] = [[b"\x06sent"]]
+        self.radio.replies[0x05] = [[b"\x09time"]]
+        reader, writer = await self.connect_client()
+
+        writer.write(frame(b"\x3e\x00\x00\x00\x00\x01payload"))
+        self.assertEqual(await read_frame(reader), b"\x06sent")
+        writer.write(frame(b"\x05"))
+        self.assertEqual(await read_frame(reader), b"\x09time")
+
     async def test_waiting_messages_reach_every_client(self):
         a_reader, a_writer = await self.connect_client()
         b_reader, b_writer = await self.connect_client()
@@ -134,6 +183,89 @@ class ProxyTest(unittest.IsolatedAsyncioTestCase):
         writer.write(b"X\x01\x00\x05")
 
         self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"")
+
+
+    async def test_websocket_takes_framed_commands_and_returns_bare_frames(self):
+        self.radio.replies[0x05] = [[b"\x09\x01\x02\x03\x04"]]
+        websocket = await self.connect_websocket()
+
+        await websocket.send(frame(b"\x05"))
+
+        self.assertEqual(await self.receive(websocket), b"\x09\x01\x02\x03\x04")
+        self.assertEqual(self.radio.sent[-1], b"\x05")
+
+    async def test_pushes_reach_tcp_and_websocket_clients(self):
+        reader, _ = await self.connect_client()
+        websocket = await self.connect_websocket()
+
+        self.radio.receive(b"\x82\xaa\xbb")
+
+        self.assertEqual(await read_frame(reader), b"\x82\xaa\xbb")
+        self.assertEqual(await self.receive(websocket), b"\x82\xaa\xbb")
+
+    async def test_websocket_client_syncs_its_own_message_copy(self):
+        reader, writer = await self.connect_client()
+        websocket = await self.connect_websocket()
+        self.radio.replies[0x0A] = [[b"\x10hello"], [b"\x0a"]]
+
+        self.radio.receive(b"\x83")
+        self.assertEqual(await read_frame(reader), b"\x83")
+        self.assertEqual(await self.receive(websocket), b"\x83")
+
+        for expected in (b"\x10hello", b"\x0a"):
+            await websocket.send(frame(b"\x0a"))
+            self.assertEqual(await self.receive(websocket), expected)
+        writer.write(frame(b"\x0a"))
+        self.assertEqual(await read_frame(reader), b"\x10hello")
+
+    async def test_websocket_frames_may_span_and_share_messages(self):
+        self.radio.replies[0x05] = [[b"\x09time"]]
+        self.radio.replies[0x16] = [[b"\x0dinfo"]]
+        websocket = await self.connect_websocket()
+        commands = frame(b"\x05") + frame(b"\x16\x03")
+
+        await websocket.send(commands[:2])
+        await websocket.send(commands[2:])
+
+        self.assertEqual(await self.receive(websocket), b"\x09time")
+        self.assertEqual(await self.receive(websocket), b"\x0dinfo")
+
+    async def test_websocket_text_message_is_ignored(self):
+        self.radio.replies[0x05] = [[b"\x09time"]]
+        websocket = await self.connect_websocket()
+
+        await websocket.send("hello")
+        await websocket.send(frame(b"\x05"))
+
+        self.assertEqual(await self.receive(websocket), b"\x09time")
+
+    async def test_bad_websocket_frame_marker_drops_client(self):
+        websocket = await self.connect_websocket()
+
+        await websocket.send(b"\x05")
+        await websocket.send(b"\x00\x00")
+
+        with self.assertRaises(ConnectionClosed):
+            await self.receive(websocket)
+        self.assertEqual(self.radio.sent, [b"\x0a"])
+
+    async def test_websocket_clients_are_dropped_when_radio_disconnects(self):
+        websocket = await self.connect_websocket()
+
+        await self.radio.disconnect_callback("serial_disconnect")
+
+        with self.assertRaises(ConnectionClosed):
+            await self.receive(websocket)
+
+    async def test_websocket_refused_while_radio_is_down(self):
+        self.radio.available = False
+        await self.radio.disconnect_callback("serial_disconnect")
+        await asyncio.sleep(0.05)
+        websocket = await connect_websocket(f"ws://127.0.0.1:{self.websocket_port}")
+
+        with self.assertRaises(ConnectionClosed) as caught:
+            await self.receive(websocket)
+        self.assertEqual(caught.exception.rcvd.code, 1013)
 
 
 if __name__ == "__main__":

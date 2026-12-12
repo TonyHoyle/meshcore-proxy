@@ -2,6 +2,7 @@
 #
 # USB:  --serial /dev/serial/by-id/usb-...   (by-id paths survive re-enumeration)
 # BLE:  --ble AA:BB:CC:DD:EE:FF --pin 123456
+# Web clients: add --websocket-port (port 8765) --websocket-origin https://app.example.org
 #
 # After editing: sudo systemctl restart meshcore-proxy
 MESHCORE_PROXY_ARGS="--serial /dev/ttyUSB0"

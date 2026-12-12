@@ -4,6 +4,7 @@ Shares one MeshCore companion radio, connected over USB serial or BLE, with any
 number of clients over TCP. The proxy speaks the same framing as MeshCore's WiFi
 companion firmware (`<` + little-endian length + payload to the radio, `>` back),
 on the same default port, 5000. To a client it looks like a WiFi companion.
+Optionally it also accepts WebSocket clients, so a web page can use the radio.
 
 The radio side uses the transports from the [`meshcore`](https://pypi.org/project/meshcore/)
 Python library (bleak for BLE, pyserial-asyncio for USB), so pairing, reconnect
@@ -25,6 +26,37 @@ address and port 5000.
 The radio must be running companion firmware: USB companion for `--serial`, BLE
 companion for `--ble`.
 
+## WebSocket clients
+
+Browsers cannot open raw TCP connections, so `--websocket-port` opens a second
+listener for WebSocket clients, on the same `--listen` addresses. Given without
+a port it uses 8765:
+
+```
+.venv/bin/meshcore-proxy --serial /dev/ttyUSB0 --websocket-port
+```
+
+The framing matches existing firmware that serves the companion protocol over
+WebSocket, so web clients written for it can connect to the proxy unchanged.
+The two directions differ:
+
+- Towards the radio, binary messages carry the TCP framing (`<`, length,
+  payload) as a byte stream. A frame may span several messages, and a message
+  may hold several frames, up to 64 KiB per message.
+- Back to the client, each binary message is exactly one frame, with no `>`
+  marker and no length.
+
+Text messages are ignored. Bad framing closes the
+connection. While the radio is unavailable, the proxy closes new connections
+with code 1013 (try again later).
+
+WebSocket clients share the radio with TCP clients on exactly the same terms,
+described below.
+
+The listener speaks plain `ws://`. A page served over HTTPS may only open
+`wss://`, so for one of those put a TLS-terminating reverse proxy (nginx,
+Caddy) in front, or load the web client over plain HTTP.
+
 ## How multiple clients work
 
 The companion protocol was designed for a single app, so the proxy does three
@@ -32,7 +64,9 @@ things to make sharing safe:
 
 - Commands go to the radio one at a time. Each response returns to the client
   that sent the command. A command is complete after its single response, or,
-  for `GET_CONTACTS`, after the end-of-contacts or error frame. A 12 second
+  for `GET_CONTACTS`, after the end-of-contacts or error frame.
+  `SYNC_SINCE` (code 62 with a 4-byte timestamp), which some firmware adds,
+  likewise completes on its done or error frame. A 12 second
   timeout keeps the queue moving if a response never arrives (for example after
   `REBOOT`).
 - Push frames (adverts, ACKs, login results, path updates, and so on) go to
@@ -140,6 +174,13 @@ The TCP port has no authentication, the same as MeshCore's WiFi firmware.
 Anyone who can reach the port has full control of the radio, including
 `EXPORT_PRIVATE_KEY`. Bind with `--listen` to a trusted interface, or rely on
 the hotspot's WPA password.
+
+The WebSocket port adds one more route in: any web page a user on the network
+visits can open a WebSocket to the proxy from their browser. Pass
+`--websocket-origin` with the origin of each web client you use (for example
+`--websocket-origin https://app.example.org`) and the proxy rejects browsers
+on other pages. Clients outside a browser send no `Origin` header and are
+still accepted, as they could forge one anyway.
 
 ## Tests
 
