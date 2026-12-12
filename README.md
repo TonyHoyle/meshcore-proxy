@@ -77,6 +77,9 @@ MESHCORE_PROXY_ARGS="--ble AA:BB:CC:DD:EE:FF --pin 123456"
 
 `--ble` on its own uses the first MeshCore radio it finds.
 
+On a Raspberry Pi, WiFi and Bluetooth share one antenna, so heavy WiFi use can
+slow a Bluetooth radio down. If that is a problem, use USB instead.
+
 To watch what it is doing:
 
 ```
@@ -150,28 +153,12 @@ Every connected app sees the radio as its own, with a few differences:
   once the radio is back.
 - Restarting the proxy forgets any messages it was holding for absent apps.
 
-## Making the Pi its own WiFi network
-
-If you want phones to join a network the Pi creates, rather than your home
-WiFi, turn the Pi into a hotspot. On Raspberry Pi OS Bookworm or later:
-
-```
-sudo nmcli dev wifi hotspot ifname wlan0 ssid MeshCore password 'choose-one'
-sudo nmcli connection modify Hotspot connection.autoconnect yes
-```
-
-Apps then connect to `10.42.0.1`, port 5000. The Pi can't be a hotspot and
-join another WiFi network at the same time.
-
-On a Pi 3, 4, or Zero 2 W, WiFi and Bluetooth share one antenna, so heavy WiFi
-use can slow a Bluetooth radio down. USB is more reliable.
-
 ## Security
 
 There is no password, just as with MeshCore's WiFi firmware. Anyone who can
 reach the proxy has full control of the radio, including reading its private
-key. Only run it on a network you trust, use the hotspot's WiFi password, or
-use `--listen` to accept connections on one network interface only.
+key. Only run it on a network you trust, or use `--listen` to accept
+connections on one network interface only.
 
 With the WebSocket listener on, any web page someone on your network visits
 could try to control the radio through their browser. Prevent this by listing
