@@ -11,8 +11,9 @@ For how it works under the hood, see [PROTOCOL.md](PROTOCOL.md).
 
 - A MeshCore radio running companion firmware: the USB companion firmware for
   a USB connection, or the BLE companion firmware for Bluetooth.
-- A Linux computer with Python 3.11 or later. Other systems can run it by hand
-  but not as a service.
+- A Linux or Windows computer with Python 3.11 or later. On Windows it runs in
+  a terminal window rather than as a service; see
+  [Running on Windows](#running-on-windows).
 
 ## Installing
 
@@ -86,6 +87,37 @@ If you installed BlueZ after the proxy, give the service access to Bluetooth
 with `sudo adduser meshcore-proxy bluetooth`.
 
 Run `meshcore-proxy --help` or `man meshcore-proxy` for every option.
+
+## Running on Windows
+
+Install Python 3.11 or later from [python.org](https://www.python.org/downloads/).
+Then, in PowerShell, from the proxy's folder:
+
+```
+py -m venv .venv
+.venv\Scripts\pip install .
+```
+
+For a USB radio, find its COM port in Device Manager under Ports (COM & LPT),
+then run:
+
+```
+.venv\Scripts\meshcore-proxy --serial COM3
+```
+
+For a Bluetooth radio, pair it with Windows first: in Settings, open Bluetooth
+& devices, choose Add device, then Bluetooth, pick the radio, and enter its PIN
+when asked. Then run the proxy without `--pin`:
+
+```
+.venv\Scripts\meshcore-proxy --ble AA:BB:CC:DD:EE:FF
+```
+
+The first time it runs, Windows Firewall asks whether to let Python accept
+network connections. Allow it on private networks, or apps on other devices
+can't connect.
+
+The proxy runs for as long as the window stays open. Press Ctrl+C to stop it.
 
 ## Connecting apps
 
