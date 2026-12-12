@@ -103,6 +103,7 @@ python3-venv`). It does the following:
   where those groups exist.
 - Installs into a virtualenv at `/opt/meshcore-proxy/venv`.
 - Installs `deploy/meshcore-proxy.service` and enables it.
+- Installs the man page to `/usr/local/share/man/man1`.
 - Writes `/etc/default/meshcore-proxy` the first time only.
 
 Re-running the script upgrades the code, keeps your configuration, and
@@ -145,3 +146,7 @@ the hotspot's WPA password.
 ```
 python -m unittest discover -s tests
 ```
+
+## Licence
+
+GNU General Public License, version 2 only. See [LICENSE](LICENSE).

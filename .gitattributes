@@ -3,3 +3,5 @@
 deploy/* text eol=lf
 debian/* text eol=lf
 debian/source/* text eol=lf
+man/* text eol=lf
+LICENSE text eol=lf

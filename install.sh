@@ -6,6 +6,7 @@ PREFIX=/opt/meshcore-proxy
 SERVICE_USER=meshcore-proxy
 CONFIG=/etc/default/meshcore-proxy
 UNIT=/etc/systemd/system/meshcore-proxy.service
+MANPAGE=/usr/local/share/man/man1/meshcore-proxy.1
 
 SRC=$(cd "$(dirname "$0")" && pwd)
 
@@ -41,13 +42,14 @@ fi
 # Build from a copy so pip's build artefacts are not left root-owned in the caller's checkout.
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
-cp -r "$SRC/pyproject.toml" "$SRC/README.md" "$SRC/meshcore_proxy" "$build/"
+cp -r "$SRC/pyproject.toml" "$SRC/LICENSE" "$SRC/meshcore_proxy" "$build/"
 
 [ -x "$PREFIX/venv/bin/python" ] || python3 -m venv "$PREFIX/venv"
 "$PREFIX/venv/bin/pip" install --quiet --upgrade pip
 "$PREFIX/venv/bin/pip" install --quiet "$build"
 # Same version number on every build, so force pip to replace the code it already has.
 "$PREFIX/venv/bin/pip" install --quiet --force-reinstall --no-deps "$build"
+install -D -m 644 "$SRC/man/meshcore-proxy.1" "$MANPAGE"
 
 first_install=false
 if [ ! -f "$CONFIG" ]; then

@@ -1,5 +1,6 @@
 [build-system]
-requires = ["setuptools>=68"]
+# 77 is the first to accept an SPDX licence expression (PEP 639).
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -7,6 +8,8 @@ name = "meshcore-proxy"
 version = "0.1.0"
 description = "Share a MeshCore companion radio (USB or BLE) with clients over TCP"
 requires-python = ">=3.11"
+license = "GPL-2.0-only"
+license-files = ["LICENSE"]
 dependencies = ["meshcore>=2.3"]
 
 [project.scripts]

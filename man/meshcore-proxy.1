@@ -1,0 +1,149 @@
+.TH MESHCORE-PROXY 1 "December 2026" "meshcore-proxy 0.1.0" "User Commands"
+.SH NAME
+meshcore-proxy \- share a MeshCore companion radio with TCP clients
+.SH SYNOPSIS
+.B meshcore-proxy
+.B \-\-serial
+.I port
+.RB [ \-\-baud
+.IR rate ]
+.RI [ options ]
+.br
+.B meshcore-proxy
+.B \-\-ble
+.RI [ address ]
+.RB [ \-\-pin
+.IR pin ]
+.RI [ options ]
+.SH DESCRIPTION
+.B meshcore-proxy
+connects to a MeshCore companion radio over USB serial or Bluetooth LE and
+presents it to any number of clients over TCP.
+To a client it is indistinguishable from MeshCore's WiFi companion firmware:
+the same framing (\(oq<\(cq, a 16-bit little-endian length, then the payload
+towards the radio; \(oq>\(cq in place of \(oq<\(cq coming back) on the same
+default port, 5000.
+Any MeshCore app that can connect to a WiFi companion can therefore use it.
+.PP
+The proxy retries the radio connection indefinitely, backing off from one
+second to thirty.
+It refuses TCP clients while the radio is unavailable, and disconnects every
+client when the radio is lost, so that they start a fresh session against a
+radio that may have rebooted.
+.SH OPTIONS
+Exactly one of
+.B \-\-serial
+and
+.B \-\-ble
+is required.
+.TP
+.BI \-\-serial " port"
+Use the companion on serial
+.IR port ,
+for example
+.I /dev/ttyUSB0
+or a stable
+.I /dev/serial/by\-id/
+path.
+The radio must be running USB companion firmware.
+.TP
+.BI \-\-baud " rate"
+Serial speed.
+Default: 115200.
+.TP
+.BR \-\-ble " [\fIaddress\fR]"
+Use the companion over Bluetooth LE.
+.I address
+is the radio's MAC address, or any part of its advertised name.
+Without it, the first device whose name begins with \(lqMeshCore\(rq is used.
+The radio must be running BLE companion firmware, and must not be connected
+to another device such as a phone.
+.TP
+.BI \-\-pin " pin"
+PIN used to pair with the radio over BLE.
+This works only on Linux.
+Elsewhere, pair with the radio through the operating system first and omit
+this option.
+Once bonded, the PIN is no longer needed.
+.TP
+.BI \-\-listen " address"
+Listen on
+.IR address .
+May be given more than once.
+By default the proxy listens on every IPv4 and IPv6 address.
+.TP
+.BI \-\-port " port"
+TCP port to listen on.
+Default: 5000.
+.TP
+.BR \-v ", " \-\-verbose
+Log at debug level, including the meshcore library's debug output.
+.TP
+.BR \-h ", " \-\-help
+Show a summary of options and exit.
+.SH MULTIPLE CLIENTS
+The companion protocol was designed for a single app.
+To share the radio safely the proxy does the following:
+.IP \(bu 2
+Sends commands to the radio one at a time, and routes each response to the
+client that sent the command.
+A command completes on its single response, or for
+.B GET_CONTACTS
+on the end-of-contacts or error frame.
+If no response arrives within 12 seconds the proxy moves on.
+.IP \(bu 2
+Forwards push frames (adverts, acknowledgements, login results, path updates
+and so on) to every client.
+.IP \(bu 2
+Drains the radio's received-message queue itself, whenever the radio reports
+messages waiting and whenever a client connects.
+It keeps a copy of each message for every connected client, and answers each
+client's
+.B SYNC_NEXT_MESSAGE
+from that client's own copy.
+.PP
+As a result, a message reaches only the clients connected when it was
+drained.
+If no client is connected, messages stay queued on the radio.
+Settings changed by one client affect them all, and other clients see the
+change only when they next read it.
+.SH FILES
+.TP
+.I /etc/default/meshcore\-proxy
+Options for the systemd service, in the variable
+.BR MESHCORE_PROXY_ARGS .
+Restart the service after editing it.
+.SH SECURITY
+Like MeshCore's WiFi firmware, the TCP port has no authentication.
+Anyone who can reach it has full control of the radio, including exporting
+its private key.
+Restrict it with
+.B \-\-listen
+to a trusted interface, a firewall, or a WPA-protected network.
+.SH EXAMPLES
+Share a USB companion on all interfaces:
+.PP
+.RS
+.EX
+meshcore\-proxy \-\-serial /dev/ttyUSB0
+.EE
+.RE
+.PP
+Pair with a BLE companion and listen only on a hotspot interface:
+.PP
+.RS
+.EX
+meshcore\-proxy \-\-ble AA:BB:CC:DD:EE:FF \-\-pin 123456 \e
+    \-\-listen 10.42.0.1
+.EE
+.RE
+.SH SEE ALSO
+.BR systemctl (1),
+.BR journalctl (1),
+.BR bluetoothctl (1)
+.PP
+.UR https://github.com/TonyHoyle/meshcore-proxy
+.UE
+.SH AUTHOR
+Tony Hoyle.
+Licensed under the GNU General Public License, version 2.

@@ -1,12 +1,25 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: meshcore-proxy
+Upstream-Contact: Tony Hoyle <tony@hoyle.me.uk>
 Source: https://github.com/TonyHoyle/meshcore-proxy
+Comment: The binary package also bundles meshcore and its dependencies,
+ fetched from PyPI at build time into /usr/lib/meshcore-proxy. Each bundled
+ package's own licence (MIT, BSD, Unlicense, or PSF, all compatible with
+ GPL-2) is shipped in its *.dist-info directory there.
 
 Files: *
-Copyright: 2026 Tony Hoyle
-License: UNDECIDED
- No licence has been chosen yet.
+Copyright: 2026 Tony Hoyle <tony@hoyle.me.uk>
+License: GPL-2
 
-Files: usr/lib/meshcore-proxy/*
-Comment: Bundled from PyPI at build time. Each package's licence is shipped
- in its *.dist-info directory under /usr/lib/meshcore-proxy.
+License: GPL-2
+ This program is free software; you can redistribute it and/or modify it
+ under the terms of version 2 of the GNU General Public License as
+ published by the Free Software Foundation.
+ .
+ This program is distributed in the hope that it will be useful, but
+ WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General
+ Public License for more details.
+ .
+ On Debian systems, the full text of the GNU General Public License
+ version 2 can be found in the file '/usr/share/common-licenses/GPL-2'.
