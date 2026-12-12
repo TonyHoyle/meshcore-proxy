@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meshcore-proxy"
+version = "0.1.0"
+description = "Share a MeshCore companion radio (USB or BLE) with clients over TCP"
+requires-python = ">=3.11"
+dependencies = ["meshcore>=2.3"]
+
+[project.scripts]
+meshcore-proxy = "meshcore_proxy.__main__:main"
+
+[tool.setuptools]
+packages = ["meshcore_proxy"]

@@ -1,0 +1,7 @@
+# Options passed to meshcore-proxy. Run `meshcore-proxy --help` for the full list.
+#
+# USB:  --serial /dev/serial/by-id/usb-...   (by-id paths survive re-enumeration)
+# BLE:  --ble AA:BB:CC:DD:EE:FF --pin 123456
+#
+# After editing: sudo systemctl restart meshcore-proxy
+MESHCORE_PROXY_ARGS="--serial /dev/ttyUSB0"

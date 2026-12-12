@@ -1,0 +1,31 @@
+[Unit]
+Description=MeshCore companion radio proxy
+Documentation=file:///opt/meshcore-proxy/README.md
+After=bluetooth.target
+Wants=bluetooth.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/default/meshcore-proxy
+# Unbraced $VAR is split on whitespace by systemd, so the file can hold several options.
+ExecStart=/opt/meshcore-proxy/venv/bin/meshcore-proxy $MESHCORE_PROXY_ARGS
+Restart=always
+RestartSec=5
+
+User=meshcore-proxy
+Group=meshcore-proxy
+# dialout (serial) and bluetooth (BlueZ D-Bus policy) come from the user's own groups, set by
+# install.sh. Naming them in SupplementaryGroups= would fail the start where BlueZ is absent.
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target
