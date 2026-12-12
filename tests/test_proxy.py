@@ -170,6 +170,41 @@ class ProxyTest(unittest.IsolatedAsyncioTestCase):
                 writer.write(frame(b"\x0a"))
                 self.assertEqual(await read_frame(reader), expected)
 
+    async def test_reconnecting_client_gets_messages_it_missed(self):
+        a_reader, a_writer = await self.connect_client()
+        b_reader, _ = await self.connect_client()
+        self.radio.replies[0x0A] = [[b"\x10one"], [b"\x0a"], [b"\x10two"], [b"\x0a"]]
+        self.radio.receive(b"\x83")
+        self.assertEqual(await read_frame(a_reader), b"\x83")
+        a_writer.write(frame(b"\x0a"))
+        self.assertEqual(await read_frame(a_reader), b"\x10one")
+        a_writer.close()
+        await asyncio.sleep(0.05)
+
+        self.radio.receive(b"\x83")
+        self.assertEqual(await read_frame(b_reader), b"\x83")
+        a_reader, a_writer = await self.connect_client()
+
+        self.assertEqual(await read_frame(a_reader), b"\x83")
+        for expected in (b"\x10two", b"\x0a"):
+            a_writer.write(frame(b"\x0a"))
+            self.assertEqual(await read_frame(a_reader), expected)
+
+    async def test_unsynced_messages_survive_a_radio_reconnect(self):
+        reader, _ = await self.connect_client()
+        self.radio.replies[0x0A] = [[b"\x10one"], [b"\x0a"]]
+        self.radio.receive(b"\x83")
+        self.assertEqual(await read_frame(reader), b"\x83")
+
+        await self.radio.disconnect_callback("serial_disconnect")
+        self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"")
+        await asyncio.sleep(1.1)
+        reader, writer = await self.connect_client()
+
+        self.assertEqual(await read_frame(reader), b"\x83")
+        writer.write(frame(b"\x0a"))
+        self.assertEqual(await read_frame(reader), b"\x10one")
+
     async def test_clients_are_dropped_when_radio_disconnects(self):
         reader, _ = await self.connect_client()
 

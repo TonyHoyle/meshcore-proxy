@@ -145,8 +145,16 @@ client's
 .B SYNC_NEXT_MESSAGE
 from that client's own copy.
 .PP
-As a result, a message reaches only the clients connected when it was
-drained.
+It also keeps the last 256 messages drained.
+When a client connects from a host whose previous client disconnected, it
+gets every message that client had not synced, including those drained while
+it was away, as a companion holds messages while its app is away.
+Clients are recognised by host address alone, so several clients on one host
+share one backlog.
+The history is held in memory and lost when the proxy restarts.
+.PP
+A client from a host not seen before gets only messages drained after it
+connects.
 If no client is connected, messages stay queued on the radio.
 Settings changed by one client affect them all, and other clients see the
 change only when they next read it.

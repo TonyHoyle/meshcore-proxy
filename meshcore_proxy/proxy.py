@@ -35,6 +35,8 @@ PUSH_MSG_WAITING = 0x83
 COMMAND_TIMEOUT = 12.0
 # A client that never syncs must not grow without limit; the radio's own offline queue is far smaller.
 CLIENT_MESSAGE_LIMIT = 256
+# Hosts whose clients have disconnected and may come back for the messages they missed.
+KNOWN_HOST_LIMIT = 64
 CLIENT_WRITE_BUFFER_LIMIT = 1024 * 1024
 # The same bound for WebSocket clients, counted in queued frames rather than bytes.
 CLIENT_FRAME_BACKLOG = CLIENT_WRITE_BUFFER_LIMIT // MAX_FRAME_SIZE
@@ -80,9 +82,12 @@ def format_address(sockaddr) -> str:
 
 
 class Client:
-    def __init__(self, name: str):
-        self.name = name
-        self.messages: deque[bytes] = deque(maxlen=CLIENT_MESSAGE_LIMIT)
+    def __init__(self, sockaddr):
+        self.name = format_address(sockaddr)
+        # A reconnecting client comes from a new port, so only its host can recognise it.
+        self.host: str = sockaddr[0]
+        # Each message with its position in the proxy's history.
+        self.messages: deque[tuple[int, bytes]] = deque(maxlen=CLIENT_MESSAGE_LIMIT)
 
     def send_frame(self, frame: bytes):
         raise NotImplementedError
@@ -93,7 +98,7 @@ class Client:
 
 class TcpClient(Client):
     def __init__(self, writer: asyncio.StreamWriter):
-        super().__init__(format_address(writer.get_extra_info("peername")))
+        super().__init__(writer.get_extra_info("peername"))
         self.writer = writer
 
     def send_frame(self, frame: bytes):
@@ -121,7 +126,7 @@ class WebSocketClient(Client):
     """
 
     def __init__(self, websocket: ServerConnection):
-        super().__init__(format_address(websocket.remote_address))
+        super().__init__(websocket.remote_address)
         self.websocket = websocket
         self._outgoing: asyncio.Queue[bytes | None] = asyncio.Queue()
         self.pump = asyncio.create_task(self._pump())
@@ -163,6 +168,10 @@ class Proxy:
     consumes, so if clients synced directly each message would reach only one of
     them. Instead the proxy drains the radio itself and keeps a copy of every
     message for each connected client, answering their syncs locally.
+
+    A companion holds messages for its app while the app is away. The proxy does the
+    same: it keeps a history of drained messages and, when a client reconnects from a
+    host it has seen, gives it every message it had not synced before it left.
     """
 
     def __init__(self, connection):
@@ -176,6 +185,11 @@ class Proxy:
         self._device_up = False
         self._device_lost = asyncio.Event()
         self._draining = False
+        # Kept across radio reconnects: the radio no longer holds these messages.
+        self._history: deque[tuple[int, bytes]] = deque(maxlen=CLIENT_MESSAGE_LIMIT)
+        self._next_message = 0
+        # Per host, the position in the history of the first message its last client had not synced.
+        self._resume_points: dict[str, int] = {}
 
     async def run_device(self):
         delay = 1
@@ -272,6 +286,10 @@ class Proxy:
             logger.warning("Client %s sent garbage: %s", client.name, exc)
 
     def _attach(self, client: Client):
+        # Popped, so a second client from the same host connecting meanwhile does not get them as well.
+        resume = self._resume_points.pop(client.host, None)
+        if resume is not None:
+            client.messages.extend(entry for entry in self._history if entry[0] >= resume)
         self._clients.add(client)
         logger.info("Client %s connected", client.name)
         self._request_drain()
@@ -279,6 +297,9 @@ class Proxy:
     def _detach(self, client: Client):
         self._clients.discard(client)
         client.close()
+        self._resume_points[client.host] = client.messages[0][0] if client.messages else self._next_message
+        if len(self._resume_points) > KNOWN_HOST_LIMIT:
+            del self._resume_points[next(iter(self._resume_points))]
         logger.info("Client %s disconnected", client.name)
 
     async def _dispatch_commands(self):
@@ -311,7 +332,7 @@ class Proxy:
 
     def _answer_sync(self, client: Client):
         if client.messages:
-            client.send_frame(client.messages.popleft())
+            client.send_frame(client.messages.popleft()[1])
         else:
             client.send_frame(bytes([RESP_NO_MORE_MSGS]))
 
@@ -359,8 +380,11 @@ class Proxy:
 
     def _handle_drain_response(self, frame: bytes):
         if frame[0] in MESSAGE_RESPONSES:
+            entry = (self._next_message, frame)
+            self._next_message += 1
+            self._history.append(entry)
             for client in self._clients:
-                client.messages.append(frame)
+                client.messages.append(entry)
             self._commands.put_nowait(Command(None, bytes([CMD_SYNC_NEXT_MESSAGE])))
             return
 

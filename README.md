@@ -76,11 +76,20 @@ things to make sharing safe:
   proxy drains the radio itself whenever the radio signals messages waiting, and
   whenever a client connects. It keeps a copy for every connected client and
   answers each client's sync from that client's copy.
+- Reconnecting clients. A companion holds messages while its app is away, and
+  the proxy does the same. It keeps the last 256 messages it drained, and when
+  a client connects from a host whose previous client left with messages
+  unsynced, or missed some while away, it gives the new client all of them.
 
 Consequences:
 
-- A message reaches only the clients connected when the proxy drained it. If no
-  client is connected, messages stay queued on the radio until one connects.
+- A client from a host the proxy has not seen gets only messages drained since
+  it connected. If no client is connected, messages stay queued on the radio
+  until one connects.
+- Clients are recognised by host address alone, since a reconnect comes from
+  a new port. Two apps on one host, or every browser behind a reverse proxy,
+  count as one client: whichever connects first after another left takes over
+  its backlog. The history lives in memory, so restarting the proxy loses it.
 - Settings changes made by one client (name, radio parameters, channels,
   contacts) affect every client. Other clients learn about them only when they
   re-read.
