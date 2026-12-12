@@ -1,0 +1,23 @@
+Source: meshcore-proxy
+Section: net
+Priority: optional
+Maintainer: Tony Hoyle <tony@hoyle.me.uk>
+Build-Depends: debhelper-compat (= 13),
+               dh-sequence-python3,
+               python3-dev,
+               python3-venv
+Standards-Version: 4.7.0
+Homepage: https://github.com/TonyHoyle/meshcore-proxy
+Rules-Requires-Root: no
+
+Package: meshcore-proxy
+Architecture: any
+Depends: ${misc:Depends}, ${python3:Depends}, ${shlibs:Depends}, adduser
+Recommends: bluez
+Description: share a MeshCore companion radio over TCP
+ Connects to a MeshCore companion radio over USB serial or Bluetooth LE and
+ presents it to any number of TCP clients, using the same framing and port
+ as MeshCore's WiFi companion firmware.
+ .
+ The meshcore Python library and its dependencies are bundled in
+ /usr/lib/meshcore-proxy, as most are not packaged for Debian.

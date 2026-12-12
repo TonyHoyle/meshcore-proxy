@@ -54,7 +54,38 @@ Consequences:
   refused until the radio is back. Clients then start a fresh session against a
   radio that may have rebooted.
 
-## Installing as a Linux service
+## Debian package
+
+Build on the architecture you are targeting: on the Pi itself for a Pi.
+
+```
+sudo apt install build-essential debhelper dh-python python3-dev python3-venv
+dpkg-buildpackage -us -uc -b
+sudo apt install ../meshcore-proxy_0.1.0_*.deb
+sudoedit /etc/default/meshcore-proxy      # set --serial or --ble
+sudo systemctl restart meshcore-proxy
+```
+
+How the package is put together:
+
+- Most dependencies (`meshcore`, `pyserial-asyncio-fast`, `pycayennelpp`)
+  are not in Debian, and meshcore needs a newer bleak than Debian ships. So
+  the build installs them from PyPI into `/usr/lib/meshcore-proxy`, which
+  means it needs network access.
+- `dbus-fast` includes a compiled extension, so the package is
+  architecture-specific and tied to the Python 3 minor version it was built
+  against. Rebuild after a distribution upgrade changes that version.
+- Installing creates the `meshcore-proxy` system user and enables and starts
+  the service. `/etc/default/meshcore-proxy` is a conffile, so upgrades keep
+  your settings.
+- The user is added to `bluetooth` only if that group exists at install
+  time. If you install BlueZ afterwards, run `sudo adduser meshcore-proxy
+  bluetooth`.
+
+Use either the package or `install.sh`, not both. The script's unit in
+`/etc/systemd/system` would override the package's.
+
+## Installing as a Linux service without packaging
 
 From the source tree:
 

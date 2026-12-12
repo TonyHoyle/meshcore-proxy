@@ -1,0 +1,12 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: meshcore-proxy
+Source: https://github.com/TonyHoyle/meshcore-proxy
+
+Files: *
+Copyright: 2026 Tony Hoyle
+License: UNDECIDED
+ No licence has been chosen yet.
+
+Files: usr/lib/meshcore-proxy/*
+Comment: Bundled from PyPI at build time. Each package's licence is shipped
+ in its *.dist-info directory under /usr/lib/meshcore-proxy.

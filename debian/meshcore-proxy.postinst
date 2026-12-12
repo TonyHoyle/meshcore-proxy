@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+# Must run before the debhelper section below, which starts the service as this user.
+if [ "$1" = configure ]; then
+    adduser --system --group --home /nonexistent --no-create-home --quiet meshcore-proxy
+    for group in dialout bluetooth; do
+        if getent group "$group" >/dev/null; then
+            adduser --quiet meshcore-proxy "$group"
+        fi
+    done
+fi
+
+#DEBHELPER#

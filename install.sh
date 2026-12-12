@@ -48,7 +48,6 @@ cp -r "$SRC/pyproject.toml" "$SRC/README.md" "$SRC/meshcore_proxy" "$build/"
 "$PREFIX/venv/bin/pip" install --quiet "$build"
 # Same version number on every build, so force pip to replace the code it already has.
 "$PREFIX/venv/bin/pip" install --quiet --force-reinstall --no-deps "$build"
-install -m 644 "$SRC/README.md" "$PREFIX/README.md"
 
 first_install=false
 if [ ! -f "$CONFIG" ]; then

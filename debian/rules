@@ -1,0 +1,32 @@
+#!/usr/bin/make -f
+
+PKGDIR := debian/meshcore-proxy
+LIBDIR := $(PKGDIR)/usr/lib/meshcore-proxy
+BUILD_VENV := debian/.build-venv
+
+%:
+	dh $@
+
+override_dh_auto_configure override_dh_auto_build:
+
+override_dh_auto_test:
+	python3 -m unittest discover -s tests
+
+# Bundles meshcore and its dependencies from PyPI, so the build needs network access.
+# A private venv supplies pip, because Debian's own refuses to install outside apt (PEP 668).
+override_dh_auto_install:
+	python3 -m venv $(BUILD_VENV)
+	$(BUILD_VENV)/bin/pip install --quiet --no-compile --target $(LIBDIR) .
+	rm -rf $(LIBDIR)/bin
+	install -D -m 755 debian/meshcore-proxy.wrapper $(PKGDIR)/usr/bin/meshcore-proxy
+	install -D -m 644 deploy/meshcore-proxy.default $(PKGDIR)/etc/default/meshcore-proxy
+	sed 's|^ExecStart=/opt/meshcore-proxy/venv/bin/|ExecStart=/usr/bin/|' \
+		deploy/meshcore-proxy.service > debian/meshcore-proxy.service
+
+# The bundled packages satisfy their own requirements; mapping them to Debian packages would
+# demand ones that do not exist.
+override_dh_python3:
+	dh_python3 --no-guessing-deps /usr/lib/meshcore-proxy
+
+override_dh_auto_clean:
+	rm -rf $(BUILD_VENV) debian/meshcore-proxy.service build *.egg-info

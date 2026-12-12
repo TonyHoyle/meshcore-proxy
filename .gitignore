@@ -1,3 +1,12 @@
 .venv/
 __pycache__/
 *.egg-info/
+build/
+debian/.build-venv/
+debian/.debhelper/
+debian/meshcore-proxy/
+debian/meshcore-proxy.service
+debian/debhelper-build-stamp
+debian/files
+debian/*.substvars
+debian/*.debhelper

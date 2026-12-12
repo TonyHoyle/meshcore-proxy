@@ -83,19 +83,29 @@ class ProxyTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await read_frame(a_reader), b"\x82\xaa\xbb\xcc\xdd")
         self.assertEqual(await read_frame(b_reader), b"\x82\xaa\xbb\xcc\xdd")
 
+    def commands_sent(self):
+        return [f[0] for f in self.radio.sent if f[0] != 0x0A]
+
     async def test_contact_list_is_routed_whole_before_next_command(self):
-        self.radio.replies[0x04] = [[b"\x02\x02\x00\x00\x00", b"\x03c1", b"\x03c2", b"\x04\x00\x00\x00\x00"]]
         self.radio.replies[0x05] = [[b"\x09time"]]
         a_reader, a_writer = await self.connect_client()
         b_reader, b_writer = await self.connect_client()
 
+        # Two sockets give no ordering guarantee, so let A's command land first.
         a_writer.write(frame(b"\x04"))
+        await asyncio.sleep(0.05)
         b_writer.write(frame(b"\x05"))
+        for reply in (b"\x02\x02\x00\x00\x00", b"\x03c1", b"\x03c2"):
+            self.radio.receive(reply)
+        await asyncio.sleep(0.05)
+        self.assertEqual(self.commands_sent(), [0x04])
+
+        self.radio.receive(b"\x04\x00\x00\x00\x00")
 
         received = [await read_frame(a_reader) for _ in range(4)]
         self.assertEqual([f[0] for f in received], [0x02, 0x03, 0x03, 0x04])
         self.assertEqual(await read_frame(b_reader), b"\x09time")
-        self.assertEqual([f[0] for f in self.radio.sent if f[0] != 0x0A], [0x04, 0x05])
+        self.assertEqual(self.commands_sent(), [0x04, 0x05])
 
     async def test_waiting_messages_reach_every_client(self):
         a_reader, a_writer = await self.connect_client()
