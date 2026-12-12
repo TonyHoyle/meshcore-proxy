@@ -195,9 +195,13 @@ class Proxy:
             self._device_lost.clear()
             self._device_up = True
             dispatcher = asyncio.create_task(self._dispatch_commands())
-            await self._device_lost.wait()
-            dispatcher.cancel()
-            self._reset_after_device_loss()
+            try:
+                await self._device_lost.wait()
+            finally:
+                # Also on shutdown: since Python 3.12 a TCP server waits for its connections to
+                # close before it does, so clients left open would stall the stop indefinitely.
+                dispatcher.cancel()
+                self._reset_after_device_loss()
             try:
                 await self._connection.disconnect()
             except Exception as exc:

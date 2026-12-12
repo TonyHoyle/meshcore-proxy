@@ -177,6 +177,16 @@ class ProxyTest(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"")
 
+    async def test_clients_are_dropped_when_proxy_stops(self):
+        reader, _ = await self.connect_client()
+        websocket = await self.connect_websocket()
+
+        self.device_task.cancel()
+
+        self.assertEqual(await asyncio.wait_for(reader.read(), 2), b"")
+        with self.assertRaises(ConnectionClosed):
+            await self.receive(websocket)
+
     async def test_bad_frame_marker_drops_client(self):
         reader, writer = await self.connect_client()
 
