@@ -149,4 +149,4 @@ python -m unittest discover -s tests
 
 ## Licence
 
-GNU General Public License, version 2 only. See [LICENSE](LICENSE).
+GNU General Public License, version 2 or (at your option) any later version. See [LICENSE](LICENSE).
